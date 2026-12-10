@@ -1,6 +1,10 @@
 package com.galib.dghsattendance.ui.view
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -11,6 +15,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -18,6 +25,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -35,6 +43,7 @@ import com.galib.dghsattendance.ui.viewmodel.FacilitySearchViewModel
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun Router() {
     val backStack = rememberNavBackStack(RouteSplash)
@@ -64,69 +73,136 @@ fun Router() {
         }
     }
 
+    // Re-check the session whenever the app comes to the foreground.
     LifecycleResumeEffect(Unit) {
-        if (backStack.last() != RouteSplash) backStack.add(RouteSplash)
-        AttendanceApi.checkIfLoggedIn { result ->
-            when (result) {
-                is ApiResult.Success -> {
-                    if (backStack.size == 1) backStack[0] = RouteHome
-                    else backStack.removeLastOrNull()
-                }
-
-                is ApiResult.Error -> {
-                    scope.launch {
-                        SnackbarManager.sendEvent(
-                            SnackbarEvent(
-                                result.exception.message ?: "",
-                                duration = SnackbarDuration.Long
-                            )
-                        )
-                    }
-                    backStack.clear()
-                    backStack.add(RouteLogin)
-                }
-
-                is ApiResult.Redirect -> {
-                    backStack.clear()
-                    backStack.add(RouteLogin)
-                }
-            }
-        }
-        onPauseOrDispose {  }
+        scope.launch { verifySession(backStack) }
+        onPauseOrDispose {}
     }
 
     AppTheme(dynamicColor = false) {
-        Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) }
-        ) { innerPadding ->
-            NavDisplay(
-                backStack = backStack,
-                onBack = { backStack.removeLastOrNull() },
-                modifier = Modifier.padding(innerPadding),
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator(),
-                    rememberViewModelStoreNavEntryDecorator()
-                ),
-                entryProvider = entryProvider {
-                    entry<RouteSplash> {
-                        SplashPage(backStack)
-                    }
-                    entry<RouteHome> { HomePage(backStack) }
-                    entry<RouteLogin> { LoginPage(backStack) }
-                    entry<RouteIndividualSearch> { IndividualSearchPage(backStack) }
-                    entry<RouteIndividualReport> { data ->
-                        IndividualReportPage(backStack, data.report)
-                    }
-                    entry<RouteFacilitySearch> {
-                        FacilitySearchPage(
-                            backStack,
-                            viewModel(factory = FacilitySearchViewModel.Factory(app.facilityRepository))
+        val current = backStack.lastOrNull()
+        // The top bar and side menu appear on every signed-in screen, not on splash or login.
+        val showChrome = current != null && current != RouteSplash && current != RouteLogin
+
+        // A brand gradient behind every screen, including the status bar. It fades slowly
+        // so the teal stays visible over the top half and only reaches the background at the bottom.
+        val top = MaterialTheme.colorScheme.primaryContainer
+        val bottom = MaterialTheme.colorScheme.background
+        val brandBackground = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0f to top,
+                0.3f to lerp(top, bottom, 0.4f),
+                1f to bottom
+            )
+        )
+
+        // Home is one tap from the top bar, so going home never means backing out page by page.
+        fun goHome() {
+            backStack.clear()
+            backStack.add(RouteHome)
+        }
+
+        fun logout() {
+            AttendanceApi.logout()
+            backStack.clear()
+            backStack.add(RouteLogin)
+        }
+
+        val screen: @Composable () -> Unit = {
+            Scaffold(
+                modifier = Modifier.background(brandBackground),
+                containerColor = Color.Transparent,
+                // Transparent containers would otherwise make text fall back to black.
+                contentColor = MaterialTheme.colorScheme.onBackground,
+                topBar = {
+                    if (showChrome) {
+                        AppTopBar(
+                            title = routeTitle(current),
+                            canGoBack = backStack.size > 1,
+                            onBack = { backStack.removeLastOrNull() },
+                            onHome = { goHome() },
+                            onLogout = { logout() }
                         )
                     }
-                    entry<RouteFacilityReport> { data ->
-                        FacilityReportPage(backStack, data.report)
-                    }
                 },
+                // imePadding keeps messages visible above the on-screen keyboard (the app draws edge to edge).
+                snackbarHost = { SnackbarHost(snackbarHostState, modifier = Modifier.imePadding()) }
+            ) { innerPadding ->
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = { backStack.removeLastOrNull() },
+                    modifier = Modifier.padding(innerPadding),
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator()
+                    ),
+                    entryProvider = entryProvider {
+                        entry<RouteSplash> {
+                            SplashPage(backStack)
+                        }
+                        entry<RouteHome> { HomePage(backStack) }
+                        entry<RouteLogin> { LoginPage(backStack) }
+                        entry<RouteIndividualSearch> { IndividualSearchPage(backStack) }
+                        entry<RouteIndividualReport> { data ->
+                            IndividualReportPage(backStack, data.report)
+                        }
+                        entry<RouteFacilitySearch> {
+                            FacilitySearchPage(
+                                backStack,
+                                viewModel(factory = FacilitySearchViewModel.Factory(app.facilityRepository))
+                            )
+                        }
+                        entry<RouteFacilityReport> { data ->
+                            FacilityReportPage(backStack, data.report)
+                        }
+                    },
+                )
+            }
+        }
+
+        screen()
+    }
+}
+
+/**
+ * Checks the server session and adjusts navigation.
+ *
+ * - On the splash screen (cold start): signed in goes to Home; otherwise Login.
+ * - Elsewhere: only an expired session moves the user to Login. Network errors just show a
+ *   message, so the user keeps the screen they were on.
+ */
+private suspend fun verifySession(backStack: NavBackStack<NavKey>) {
+    val onSplash = backStack.size == 1 && backStack.last() == RouteSplash
+    val result = AttendanceApi.checkIfLoggedIn()
+
+    fun goToLogin() {
+        backStack.clear()
+        backStack.add(RouteLogin)
+    }
+
+    when {
+        result is ApiResult.Success -> {
+            if (onSplash) {
+                backStack.clear()
+                backStack.add(RouteHome)
+            }
+        }
+
+        result is ApiResult.Redirect -> {
+            goToLogin()
+            if (!onSplash) {
+                SnackbarManager.sendEvent(SnackbarEvent("Session expired. Please log in"))
+            }
+        }
+
+        result is ApiResult.Error -> {
+            // A cold start can't be verified offline, so let the user see the login screen.
+            if (onSplash) goToLogin()
+            SnackbarManager.sendEvent(
+                SnackbarEvent(
+                    result.exception.message ?: "",
+                    duration = SnackbarDuration.Long
+                )
             )
         }
     }

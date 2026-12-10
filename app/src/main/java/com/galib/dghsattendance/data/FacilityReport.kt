@@ -19,7 +19,8 @@ data class FacilityReportSummary (
     val totalStaffs: String,
     val present: String,
     val leave: String,
-    val absent: String
+    val absent: String,
+    val printedAt: String = ""
 )
 
 @Serializable
@@ -31,5 +32,8 @@ data class FacilityReportEntry (
     val outTime: String,
     val duration: String,
     val type: String,
-    val status: String
+    val status: String,
+    /** How the punch was recorded, e.g. "FACE". Empty when the site shows none. */
+    val biometricType: String = "",
+    val mobile: String = ""
 )

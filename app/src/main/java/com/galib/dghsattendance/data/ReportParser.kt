@@ -54,6 +54,11 @@ object ReportParser {
             .first()?.text()?.trimEnd('%')?.toFloatOrNull()
             ?: 0f
 
+        val mobile = table.valueAfterLabel("Mobile").orEmpty().trim()
+        val printedAt = table.select("p")
+            .firstOrNull { it.text().startsWith("Print Date") }
+            ?.text()?.substringAfter(":")?.trim().orEmpty()
+
         return IndividualReportSummary(
             name,
             hrisId,
@@ -67,7 +72,9 @@ object ReportParser {
             weekend,
             holiday,
             absent,
-            percentage
+            percentage,
+            mobile = mobile,
+            printedAt = printedAt
         )
     }
 
@@ -81,7 +88,13 @@ object ReportParser {
             val facilityName = row.cellText(columns, "facility")
             val inTime = row.cellText(columns, "in time")
             val outTime = row.cellText(columns, "out time")
-            val duration = row.cellText(columns, "hour:min")
+            // The site sends the literal "H M" when it has no duration. Work it out from the punches instead.
+            val rawDuration = row.cellText(columns, "hour:min")
+            val duration = if (rawDuration.any(Char::isDigit)) {
+                rawDuration
+            } else {
+                ClockTime.durationMinutes(inTime, outTime)?.let(ClockTime::formatDuration).orEmpty()
+            }
             val type = row.cellText(columns, "type")
             val status = row.cellText(columns, "status")
 
@@ -166,6 +179,9 @@ object ReportParser {
                 listOf(d1.trim(), d2.trim(), d3.trim(), d4.trim())
             } ?: List(4) { "N/A" }
 
+        val printedAt = paragraphs.firstOrNull { it.text().startsWith("Print Date") }
+            ?.text()?.substringAfter(":")?.trim().orEmpty()
+
         return FacilityReportSummary(
             name,
             code,
@@ -176,7 +192,8 @@ object ReportParser {
             totalStaffs,
             present,
             leave,
-            absent
+            absent,
+            printedAt = printedAt
         )
     }
 
@@ -195,10 +212,12 @@ object ReportParser {
             val designation = row.cellText(columns, "designation")
             val inTime = row.cellText(columns, "in time")
             val outTime = row.cellText(columns, "out time")
-            // The facility report no longer has a duration column.
-            val duration = ""
+            // The facility report has no duration column, so work it out from the punches.
+            val duration = ClockTime.durationMinutes(inTime, outTime)?.let(ClockTime::formatDuration).orEmpty()
             val type = row.cellText(columns, "type")
             val status = row.cellText(columns, "status")
+            val biometricType = row.cellText(columns, "b.type")
+            val mobile = row.cellText(columns, "mobile")
 
             when(type.lowercase()) {
                 "present" -> present++
@@ -207,7 +226,9 @@ object ReportParser {
             }
 
             details.add(FacilityReportEntry(
-                name, hrisId, designation, inTime, outTime, duration, type, status
+                name, hrisId, designation, inTime, outTime, duration, type, status,
+                biometricType = biometricType,
+                mobile = mobile
             ))
         }
         return Pair(details, Triple(present, absent, leave))

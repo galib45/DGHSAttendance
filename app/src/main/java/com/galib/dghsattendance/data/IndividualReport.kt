@@ -22,7 +22,10 @@ data class IndividualReportSummary(
     val weekend: Int,
     val holiday: Int,
     val absent: Int,
-    val percentage: Float
+    val percentage: Float,
+    val mobile: String = "",
+    /** When the site generated the report, as shown on the page. */
+    val printedAt: String = ""
 )
 
 @Serializable

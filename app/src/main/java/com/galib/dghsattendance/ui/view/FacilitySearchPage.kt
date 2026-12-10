@@ -1,5 +1,6 @@
 package com.galib.dghsattendance.ui.view
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,15 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.galib.dghsattendance.ui.theme.brandFieldColors
+import com.galib.dghsattendance.ui.theme.brandCardColors
 import com.galib.dghsattendance.R
 import com.galib.dghsattendance.data.ApiResult
 import com.galib.dghsattendance.data.AttendanceApi
 import com.galib.dghsattendance.data.FacilityEntity
 import com.galib.dghsattendance.data.ReportParser
+import com.galib.dghsattendance.data.isLoginRedirect
 import com.galib.dghsattendance.domain.SnackbarEvent
 import com.galib.dghsattendance.domain.SnackbarManager
 import com.galib.dghsattendance.ui.viewmodel.FacilitySearchViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun FacilitySearchPage(backStack: NavBackStack<NavKey>, viewModel: FacilitySearchViewModel) {
@@ -59,7 +66,7 @@ fun FacilitySearchPage(backStack: NavBackStack<NavKey>, viewModel: FacilitySearc
     val selectedDistrict by viewModel.selectedDistrict.collectAsStateWithLifecycle()
     val selectedUpazila  by viewModel.selectedUpazila.collectAsStateWithLifecycle()
 
-    var nameQuery by remember { mutableStateOf("") }
+    var nameQuery by rememberSaveable { mutableStateOf("") }
 
     val filteredFacilities = remember(facilities, nameQuery) {
         if (nameQuery.isBlank()) facilities
@@ -106,7 +113,7 @@ fun FacilitySearchPage(backStack: NavBackStack<NavKey>, viewModel: FacilitySearc
             OutlinedTextField(
                 value         = nameQuery,
                 onValueChange = { nameQuery = it },
-                placeholder   = { Text("Search by name") },
+                label         = { Text("Search by name") },
                 leadingIcon   = { Icon(painterResource(R.drawable.round_search_24), contentDescription = null) },
                 trailingIcon  = {
                     if (nameQuery.isNotEmpty()) {
@@ -120,35 +127,46 @@ fun FacilitySearchPage(backStack: NavBackStack<NavKey>, viewModel: FacilitySearc
             )
 
             Text(
-                text  = "${filteredFacilities.size} facilities",
+                text  = if (selectedDivision == null) {
+                    "Choose a division to see its facilities."
+                } else {
+                    "${filteredFacilities.size} facilities"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(filteredFacilities, key = { it.id }) { facility ->
                     FacilityCard(facility, onClick = {
-                        viewModel.startLoading()
-                        AttendanceApi.searchFacility(facility.code) { result ->
-                            viewModel.finishLoading()
-                            when (result) {
-                                is ApiResult.Error -> {
-                                    scope.launch {
-                                        SnackbarManager.sendEvent(SnackbarEvent("Something went wrong"))
-                                    }
+                        scope.launch {
+                            viewModel.startLoading()
+                            val result = try {
+                                AttendanceApi.searchFacility(facility.code)
+                            } finally {
+                                viewModel.finishLoading()
+                            }
+                            when {
+                                result.isLoginRedirect() -> {
+                                    backStack.clear()
+                                    backStack.add(RouteLogin)
+                                    SnackbarManager.sendEvent(SnackbarEvent("Session expired. Please log in"))
                                 }
-                                is ApiResult.Redirect -> {
-                                    if (result.location == "${AttendanceApi.BASE_URL}/login") {
-                                        scope.launch {
-                                            SnackbarManager.sendEvent(SnackbarEvent("Session expired. Please log in"))
-                                        }
-                                        backStack.removeLastOrNull()
-                                        backStack.add(RouteLogin)
-                                    }
+
+                                result is ApiResult.Redirect -> {
+                                    SnackbarManager.sendEvent(SnackbarEvent("Unexpected response from the server. Please try again."))
                                 }
-                                is ApiResult.Success -> {
-                                    val html = result.data
-                                    val report = ReportParser.parseFacilityReport(html)
+
+                                result is ApiResult.Error -> {
+                                    SnackbarManager.sendEvent(
+                                        SnackbarEvent(result.exception.message ?: "Something went wrong")
+                                    )
+                                }
+
+                                result is ApiResult.Success -> {
+                                    val report = withContext(Dispatchers.Default) {
+                                        ReportParser.parseFacilityReport(result.data)
+                                    }
                                     backStack.add(RouteFacilityReport(report))
                                 }
                             }
@@ -176,6 +194,11 @@ fun FacilitySearchPage(backStack: NavBackStack<NavKey>, viewModel: FacilitySearc
 @Composable
 fun FacilityCard(facility: FacilityEntity, onClick: (FacilityEntity) -> Unit) {
     Card(
+        colors = brandCardColors(),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick(facility) }
@@ -236,7 +259,11 @@ fun <T> FacilityDropdown(
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
         )
-        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        ExposedDropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ) {
             items.forEach { item ->
                 DropdownMenuItem(
                     text    = { Text(itemLabel(item)) },

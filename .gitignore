@@ -1,15 +1,38 @@
+# Gradle / build output
+.gradle/
+/build/
+/app/build/
+.kotlin/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.hprof
+
+# Local machine config (SDK location, etc.)
+local.properties
+
+# Signing secrets: never commit keystores or their passwords
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore.properties
+signing.properties
+
+# IntelliJ / Android Studio (keep shared project settings, ignore local state)
 *.iml
-.gradle
-/local.properties
-/.idea/caches
-/.idea/libraries
+/.idea/caches/
+/.idea/libraries/
 /.idea/modules.xml
 /.idea/workspace.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
+/.idea/deviceManager.xml
+
+# Logs and OS files
+*.log
 .DS_Store
-/build
-/captures
-.externalNativeBuild
-.cxx
-local.properties
+Thumbs.db
+
+# Release artifacts: built locally, never committed
+/app/release/

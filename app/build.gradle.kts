@@ -15,14 +15,31 @@ android {
         applicationId = "com.galib.dghsattendance"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.5.1"
+        versionCode = 8
+        versionName = "1.5.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    // Release signing values live in ~/.gradle/gradle.properties (not in the repo).
+    // If they're missing, the release build is left unsigned.
+    signingConfigs {
+        create("release") {
+            val storePath = providers.gradleProperty("RELEASE_STORE_FILE").orNull
+            if (storePath != null) {
+                storeFile = file(storePath.replaceFirst("~", System.getProperty("user.home")))
+                storePassword = providers.gradleProperty("RELEASE_STORE_PASSWORD").orNull
+                keyAlias = providers.gradleProperty("RELEASE_KEY_ALIAS").orNull
+                keyPassword = providers.gradleProperty("RELEASE_KEY_PASSWORD").orNull
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (providers.gradleProperty("RELEASE_STORE_FILE").isPresent) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

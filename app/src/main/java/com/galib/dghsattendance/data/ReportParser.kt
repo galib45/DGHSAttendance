@@ -2,19 +2,42 @@ package com.galib.dghsattendance.data
 
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.TextNode
 
 object ReportParser {
     private fun String.parseFirstIntOrNull() : Int? {
         return Regex("\\d+").find(this)?.value?.toIntOrNull()
     }
 
+    /** Value of the <b> that follows a "Label :" text node, e.g. "Designation : <b>X</b>". */
+    private fun Element.valueAfterLabel(label: String) : String? {
+        return select("b").firstOrNull { b ->
+            (b.previousSibling() as? TextNode)?.text()?.contains(label, ignoreCase = true) == true
+        }?.text()
+    }
+
+    /** Maps lowercase header labels (from the first row with <th>) to their cell index. */
+    private fun Element.columnIndex() : Map<String, Int> {
+        val header = select("tr").firstOrNull { it.select("th").isNotEmpty() }
+            ?: return emptyMap()
+        return header.select("th")
+            .mapIndexed { i, th -> th.text().trim().lowercase() to i }
+            .toMap()
+    }
+
+    private fun Element.cellText(columns: Map<String, Int>, label: String) : String {
+        val index = columns[label] ?: return ""
+        return select("td").getOrNull(index)?.text().orEmpty()
+    }
+
     private fun parseIndividualReportSummary(table: Element) : IndividualReportSummary {
-        val bolds = table.select("b")
-        val name = bolds[0].text()
-        val hrisId = bolds[1].text()
-        val designation = bolds[2].text()
-        val totalDays = bolds[3].text().toIntOrNull() ?: 0
-        val dateRange = "${bolds[4].text()} to ${bolds[5].text()}"
+        val name = table.valueAfterLabel("Name").orEmpty()
+        val hrisId = table.valueAfterLabel("HRIS ID").orEmpty()
+        val designation = table.valueAfterLabel("Designation").orEmpty()
+        val totalDays = table.valueAfterLabel("Total Days")?.toIntOrNull() ?: 0
+        val dateRange = table.select("p")
+            .firstOrNull { it.text().startsWith("Report Date") }
+            ?.text()?.substringAfter(":")?.trim().orEmpty()
 
         val images = table.select("h3 > div img")
         val biometricImage = images[0].attr("src")
@@ -50,16 +73,17 @@ object ReportParser {
 
     private fun parseIndividualReportDetails(table: Element) : List<IndividualReportEntry> {
         val details = mutableListOf<IndividualReportEntry>()
+        val columns = table.columnIndex()
         val rows = table.select("tbody > tr")
         for (row in rows) {
-            val cells = row.select("td")
-            val date = cells[1].text()
-            val facilityName = cells[2].text()
-            val inTime = cells[3].text()
-            val outTime = cells[4].text()
-            val duration = cells[5].text()
-            val type = cells[6].text()
-            val status = cells[7].text()
+            if (row.select("td").isEmpty()) continue
+            val date = row.cellText(columns, "work date")
+            val facilityName = row.cellText(columns, "facility")
+            val inTime = row.cellText(columns, "in time")
+            val outTime = row.cellText(columns, "out time")
+            val duration = row.cellText(columns, "hour:min")
+            val type = row.cellText(columns, "type")
+            val status = row.cellText(columns, "status")
 
             details.add(IndividualReportEntry(
                 date, facilityName, inTime, outTime, duration, type, status
@@ -109,7 +133,8 @@ object ReportParser {
     private val LOCATION_REGEX = Regex(
         """Division\s*:\s*(.*?)\s*\|\s*District\s*:\s*(.*?)\s*\|\s*Upazila\s*:\s*(.*)"""
     )
-    private val FACILITY_REGEX = Regex("""Organization\s*:\s*(.*?),\s*(\d+)""")
+    // Server output looks like "Organization : Name, , 10002208," (extra commas), so skip any commas before the code.
+    private val FACILITY_REGEX = Regex("""Organization\s*:\s*(.*?)\s*,[\s,]*(\d+)""")
     private val STATS_REGEX = Regex(
         """Total\s*Staff\s*:\s*(\d+)\s*\|\s*Present\s*:\s*(\d+)\s*\|\s*Leave\s*:\s*(\d+)\s*\|\s*Absent\s*:\s*(\d+)"""
     )
@@ -162,16 +187,18 @@ object ReportParser {
         var present = 0
         var absent = 0
         var leave = 0
+        val columns = table.columnIndex()
         for (row in rows) {
-            val cells = row.select("td")
-            val hrisId = cells[1].text()
-            val name = cells[2].text()
-            val designation = cells[3].text()
-            val inTime = cells[4].text()
-            val outTime = cells[5].text()
-            val duration = cells[6].text()
-            val type = cells[7].text()
-            val status = cells[8].text()
+            if (row.select("td").isEmpty()) continue
+            val hrisId = row.cellText(columns, "hris id")
+            val name = row.cellText(columns, "name of staff")
+            val designation = row.cellText(columns, "designation")
+            val inTime = row.cellText(columns, "in time")
+            val outTime = row.cellText(columns, "out time")
+            // The facility report no longer has a duration column.
+            val duration = ""
+            val type = row.cellText(columns, "type")
+            val status = row.cellText(columns, "status")
 
             when(type.lowercase()) {
                 "present" -> present++

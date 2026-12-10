@@ -36,8 +36,9 @@ object AttendanceApi {
     private const val TAG = "AttendanceApi"
     private const val TIMEOUT_SECONDS = 60L
     private const val USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/121.0"
-    private const val ORIGIN = "http://attendance.dghs.gov.bd"
-    private const val HOST = "attendance.dghs.gov.bd"
+//    private const val HOST = "attendance.dghs.gov.bd"
+    private const val HOST = "103.247.238.92"
+    private const val ORIGIN = "http://$HOST"
 
     const val BASE_URL = "$ORIGIN/biometric"
 
@@ -130,7 +131,7 @@ object AttendanceApi {
         val formBody = FormBody.Builder()
             .add("username", email)
             .add("password", password)
-            .add("submit", "Submit")
+            .add("submit_my", "Login")
             .build()
         val request = Request.Builder()
             .url(url)

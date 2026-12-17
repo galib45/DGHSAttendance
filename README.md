@@ -9,7 +9,7 @@ Services (DGHS). Staff sign in with their HRM account and can look up:
   rate, face-verified count, filters and staff contact numbers.
 
 The app does not store attendance data. It reads the HTML of the attendance web application
-and shows it natively. Current version: **1.6.0** (see `docs/RELEASE_NOTES_1.6.0.md`).
+and shows it natively. Current version: **1.7.0** (see `docs/RELEASE_NOTES_1.7.0.md`).
 
 ## Features
 
@@ -58,6 +58,28 @@ RELEASE_KEY_PASSWORD=...
 
 If `RELEASE_STORE_FILE` is missing, the release build is produced unsigned.
 `~` is expanded to your home folder.
+
+## Releases and in-app updates
+
+The app checks GitHub for a newer stable release (`galib45/DGHSAttendance`, latest non-draft,
+non-pre-release). Only the APK attached to the release is offered.
+
+- **Manual:** the refresh icon in the top bar checks now. It also offers a version that was
+  skipped earlier.
+- **Automatic:** a background check runs once a week on a connected network. It records the
+  update, and the app shows it on the next launch. "Skip this version" hides that version
+  only. "Later" keeps the update for the next launch.
+
+To publish a release:
+
+1. Bump `versionName` and `versionCode` in `app/build.gradle.kts`.
+2. Build the release APK with the signing values from `~/.gradle/gradle.properties` (see above).
+   The installed app only updates to an APK signed with the same key.
+3. Tag the commit `vX.Y.Z` (the number must match `versionName`) and create a GitHub release
+   with the APK attached and the release notes in the description. Do not mark it as a
+   pre-release, or the app won't offer it.
+
+Installing an update needs the user's permission to install from this app (Android asks once).
 
 ## Test
 
@@ -132,7 +154,8 @@ Other security settings:
 
 | Document | Contents |
 |---|---|
-| `docs/RELEASE_NOTES_1.6.0.md` | What changed in this release |
+| `docs/RELEASE_NOTES_1.7.0.md` | What changed in this release (in-app updates) |
+| `docs/RELEASE_NOTES_1.6.0.md` | What changed in 1.6.0 |
 | `docs/PROJECT_AUDIT.md` | Audit findings, including security |
 | `docs/IMPROVEMENT_ROADMAP.md` | Prioritised improvements and status |
 | `docs/ARCHITECTURE.md` | Structure, data flow and decisions |

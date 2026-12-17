@@ -127,10 +127,11 @@ class ReportParserTest {
     }
 
     @Test
-    fun individualReport_withoutTables_returnsEmptyResult() {
-        val report = ReportParser.parseIndividualReport("<html><body>Session expired</body></html>")
-        assertNull(report.summary)
-        assertTrue(report.details.isEmpty())
+    fun individualReport_withoutTables_throwsParseException() {
+        // A page without the report table is shown as "could not be read", not as an empty report.
+        org.junit.Assert.assertThrows(ReportParseException::class.java) {
+            ReportParser.parseIndividualReport("<html><body>Session expired</body></html>")
+        }
     }
 
     // ---------- Facility report ----------

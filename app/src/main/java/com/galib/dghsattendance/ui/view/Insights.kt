@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import com.galib.dghsattendance.R
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -47,6 +49,7 @@ fun InsightTile(label: String, value: String, modifier: Modifier = Modifier) {
 @Composable
 fun DialLink(number: String, color: Color, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val callLabel = stringResource(R.string.call_number, number)
     Text(
         text = number,
         style = MaterialTheme.typography.bodySmall,
@@ -54,7 +57,7 @@ fun DialLink(number: String, color: Color, modifier: Modifier = Modifier) {
         color = color,
         modifier = modifier
             .padding(top = 4.dp)
-            .clickable(onClickLabel = "Call $number") {
+            .clickable(onClickLabel = callLabel) {
                 context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri()))
             }
     )

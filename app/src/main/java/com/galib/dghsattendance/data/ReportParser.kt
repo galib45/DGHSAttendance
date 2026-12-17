@@ -4,7 +4,18 @@ import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
 import org.jsoup.nodes.TextNode
 
+/** Thrown when a page doesn't contain the report layout we expect. */
+class ReportParseException(message: String) : Exception(message)
+
+/**
+ * Reads the attendance HTML. Every lookup is by label or header name, and a missing item is
+ * treated as "no value" rather than an error, so a small change on the site can't crash the app.
+ * A page with no report table at all is an error, because the screen has nothing to show.
+ */
 object ReportParser {
+    private const val NO_TABLE_MESSAGE =
+        "The report could not be read. The attendance site may have changed."
+
     private fun String.parseFirstIntOrNull() : Int? {
         return Regex("\\d+").find(this)?.value?.toIntOrNull()
     }
@@ -30,6 +41,9 @@ object ReportParser {
         return select("td").getOrNull(index)?.text().orEmpty()
     }
 
+    /** Text of the paragraph at [index], or empty if the page has fewer paragraphs. */
+    private fun List<Element>.textAt(index: Int): String = getOrNull(index)?.text().orEmpty()
+
     private fun parseIndividualReportSummary(table: Element) : IndividualReportSummary {
         val name = table.valueAfterLabel("Name").orEmpty()
         val hrisId = table.valueAfterLabel("HRIS ID").orEmpty()
@@ -40,18 +54,18 @@ object ReportParser {
             ?.text()?.substringAfter(":")?.trim().orEmpty()
 
         val images = table.select("h3 > div img")
-        val biometricImage = images[0].attr("src")
-        val hrmImageUrl = images[1].attr("src")
+        val biometricImage = images.getOrNull(0)?.attr("src").orEmpty()
+        val hrmImageUrl = images.getOrNull(1)?.attr("src").orEmpty()
 
         val paragraphs = table.select("td > div > p")
-        val present = paragraphs[0].text().parseFirstIntOrNull() ?: 0
-        val leave = paragraphs[1].text().parseFirstIntOrNull() ?: 0
-        val weekend = paragraphs[2].text().parseFirstIntOrNull() ?: 0
-        val holiday = paragraphs[3].text().parseFirstIntOrNull() ?: 0
-        val absent = paragraphs[4].text().parseFirstIntOrNull() ?: 0
+        val present = paragraphs.textAt(0).parseFirstIntOrNull() ?: 0
+        val leave = paragraphs.textAt(1).parseFirstIntOrNull() ?: 0
+        val weekend = paragraphs.textAt(2).parseFirstIntOrNull() ?: 0
+        val holiday = paragraphs.textAt(3).parseFirstIntOrNull() ?: 0
+        val absent = paragraphs.textAt(4).parseFirstIntOrNull() ?: 0
 
         val percentage = table.select("td > div > div")
-            .first()?.text()?.trimEnd('%')?.toFloatOrNull()
+            .firstOrNull()?.text()?.trimEnd('%')?.toFloatOrNull()
             ?: 0f
 
         val mobile = table.valueAfterLabel("Mobile").orEmpty().trim()
@@ -104,43 +118,35 @@ object ReportParser {
         }
         return details
     }
-    
+
+    /** @throws ReportParseException if the page has no report table. */
     fun parseIndividualReport(html: String) : IndividualReport {
         val document = Jsoup.parse(html)
         val tables = document.select("div#ptable3 table")
-        val summaryTable = tables.first()
-        val detailsTable = tables.last()
-        val summary = summaryTable?.let {
-            parseIndividualReportSummary(summaryTable)
-        }
-        val details = detailsTable?.let {
-            parseIndividualReportDetails(detailsTable)
-        } ?: emptyList()
+        val summaryTable = tables.firstOrNull() ?: throw ReportParseException(NO_TABLE_MESSAGE)
+        val detailsTable = tables.lastOrNull() ?: throw ReportParseException(NO_TABLE_MESSAGE)
+        val summary = parseIndividualReportSummary(summaryTable)
+        val details = parseIndividualReportDetails(detailsTable)
 
         return IndividualReport(summary, details)
     }
-    
+
+    /** @throws ReportParseException if the page has no report table. */
     fun parseFacilityReport(html: String) : FacilityReport {
         val document = Jsoup.parse(html)
         val tables = document.select("div#ptable3 table")
-        val summaryTable = tables.first()
-        val detailsTable = tables.last()
-        var summary = summaryTable?.let {
-            parseFacilityReportSummary(summaryTable)
-        }
-        var details = emptyList<FacilityReportEntry>()
-        detailsTable?.let {
-            val result = parseFacilityReportDetails(detailsTable)
-            details = result.first
-            val (present, absent, leave) = result.second
-            summary = summary?.copy(
-                present = present.toString(),
-                absent = absent.toString(),
-                leave = leave.toString(),
-            )
-        }
+        val summaryTable = tables.firstOrNull() ?: throw ReportParseException(NO_TABLE_MESSAGE)
+        val detailsTable = tables.lastOrNull() ?: throw ReportParseException(NO_TABLE_MESSAGE)
+        var summary = parseFacilityReportSummary(summaryTable)
+        val result = parseFacilityReportDetails(detailsTable)
+        val (present, absent, leave) = result.second
+        summary = summary.copy(
+            present = present.toString(),
+            absent = absent.toString(),
+            leave = leave.toString(),
+        )
 
-        return FacilityReport(summary, details)
+        return FacilityReport(summary, result.first)
     }
 
     private val LOCATION_REGEX = Regex(
@@ -154,7 +160,7 @@ object ReportParser {
 
     private fun parseFacilityReportSummary(table: Element) : FacilityReportSummary {
         val paragraphs = table.select("td > h3 > p")
-        val locationText = paragraphs[1].text()
+        val locationText = paragraphs.textAt(1)
         val (division, district, upazila) = LOCATION_REGEX
             .find(locationText)
             ?.destructured
@@ -162,7 +168,7 @@ object ReportParser {
                 Triple(d1.trim(), d2.trim(), d3.trim())
             } ?: Triple("N/A", "N/A", "N/A")
 
-        val facilityText = paragraphs[2].text()
+        val facilityText = paragraphs.textAt(2)
         val (name, code) = FACILITY_REGEX
             .find(facilityText)
             ?.destructured
@@ -170,8 +176,8 @@ object ReportParser {
                 Pair(d1.trim(), d2.trim())
             } ?: Pair("N/A", "N/A")
 
-        val reportDate = paragraphs[3].text().split(" : ").last()
-        val statsText = paragraphs[5].text()
+        val reportDate = paragraphs.textAt(3).substringAfter(" : ", "").trim()
+        val statsText = paragraphs.textAt(5)
         val (totalStaffs, present, leave, absent) = STATS_REGEX
             .find(statsText)
             ?.destructured

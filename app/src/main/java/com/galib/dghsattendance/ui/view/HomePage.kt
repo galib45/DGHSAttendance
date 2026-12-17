@@ -14,10 +14,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.galib.dghsattendance.R
 
 @Composable
 fun HomePage(backStack: NavBackStack<NavKey>) {
@@ -33,13 +35,13 @@ fun HomePage(backStack: NavBackStack<NavKey>) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Text(
-                text = "Attendance Reports",
+                text = stringResource(R.string.home_heading),
                 style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Choose a report to view",
+                text = stringResource(R.string.home_subheading),
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 textAlign = TextAlign.Center
@@ -52,7 +54,7 @@ fun HomePage(backStack: NavBackStack<NavKey>) {
                 shape = MaterialTheme.shapes.large,
                 onClick = { backStack.add(RouteFacilitySearch) }
             ) {
-                Text("Daily Summary", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.title_daily_summary), style = MaterialTheme.typography.titleMedium)
             }
             Button(
                 modifier = Modifier
@@ -61,7 +63,7 @@ fun HomePage(backStack: NavBackStack<NavKey>) {
                 shape = MaterialTheme.shapes.large,
                 onClick = { backStack.add(RouteIndividualSearch) }
             ) {
-                Text("Individual Report", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.title_individual_report), style = MaterialTheme.typography.titleMedium)
             }
         }
     }

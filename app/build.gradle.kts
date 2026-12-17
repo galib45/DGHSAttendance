@@ -5,6 +5,10 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+// Single source for the app name and version. Used for the APK file name and the release tag.
+val appName = "DGHSAttendance"
+val appVersionName = "1.7.0"
+
 android {
     namespace = "com.galib.dghsattendance"
     compileSdk {
@@ -15,8 +19,8 @@ android {
         applicationId = "com.galib.dghsattendance"
         minSdk = 24
         targetSdk = 36
-        versionCode = 9
-        versionName = "1.6.0"
+        versionCode = 11
+        versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -58,6 +62,15 @@ android {
     }
 }
 
+// APK file names: DGHSAttendance-v<versionName>-<debug|release>.apk
+androidComponents {
+    onVariants { variant ->
+        variant.outputs.forEach { output ->
+            output.outputFileName.set("$appName-v$appVersionName-${variant.buildType}.apk")
+        }
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -81,9 +94,10 @@ dependencies {
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-    implementation(libs.androidx.material3.adaptive.navigation3)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
     implementation(platform(libs.okhttp.bom))
     implementation(libs.okhttp)
     implementation(libs.persistentCookieJar)
+    implementation(libs.androidx.work.runtime.ktx)
 }

@@ -1,3 +1,126 @@
-<resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">DGHS Attendance</string>
+
+    <!-- Top bar and navigation -->
+    <string name="title_home">Home</string>
+    <string name="title_daily_summary">Daily Summary</string>
+    <string name="title_individual_report">Individual Report</string>
+    <string name="back">Back</string>
+    <string name="log_out">Log out</string>
+    <string name="check_for_updates">Check for updates</string>
+    <string name="verifying_session">Verifying session</string>
+    <string name="session_expired">Session expired. Please log in</string>
+    <string name="retry">Retry</string>
+    <string name="cancel">Cancel</string>
+    <string name="ok">OK</string>
+    <string name="clear">Clear</string>
+    <string name="clear_search">Clear search</string>
+
+    <!-- Home -->
+    <string name="home_heading">Attendance Reports</string>
+    <string name="home_subheading">Choose a report to view</string>
+
+    <!-- Login -->
+    <string name="login_title">Biometric \nAttendance System</string>
+    <string name="login_subtitle">Sign in with your HRM account</string>
+    <string name="hrm_email">HRM Email</string>
+    <string name="hrm_password">HRM Password</string>
+    <string name="show_password">Show password</string>
+    <string name="hide_password">Hide password</string>
+    <string name="login_button">LOGIN</string>
+    <string name="error_enter_email">Enter your HRM email</string>
+    <string name="error_enter_password">Enter your HRM password</string>
+    <string name="login_rejected">Could not log in. Check your HRM email and password.</string>
+    <string name="login_failed">Could not log in</string>
+    <string name="logged_in">Successfully logged in</string>
+
+    <!-- Individual search -->
+    <string name="individual_search_title">Search for \nIndividual Report</string>
+    <string name="hris_id">HRIS Id</string>
+    <string name="date_range">Date Range</string>
+    <string name="date_range_format">%1$s to %2$s</string>
+    <string name="select_date_range">Select a date range</string>
+    <string name="open_date_picker">Open date range picker</string>
+    <string name="search">SEARCH</string>
+    <string name="error_required">Required</string>
+    <string name="error_invalid_hris">Not a valid HRIS Id</string>
+
+    <!-- Facility search -->
+    <string name="division">Division</string>
+    <string name="district">District</string>
+    <string name="upazila">Upazila</string>
+    <string name="select_item">Select %1$s</string>
+    <string name="clear_item">Clear %1$s</string>
+    <string name="search_by_name">Search by name</string>
+    <string name="choose_division_hint">Choose a division to see its facilities.</string>
+    <plurals name="facility_count">
+        <item quantity="one">%1$d facility</item>
+        <item quantity="other">%1$d facilities</item>
+    </plurals>
+    <string name="facility_code">Code: %1$s</string>
+    <string name="hris_id_value">HRIS Id: %1$s</string>
+
+    <!-- Reports (shared) -->
+    <string name="profile_photo">Profile photo</string>
+    <string name="attendance_word">attendance</string>
+    <string name="report_generated">Report generated %1$s</string>
+    <string name="insights">Insights</string>
+    <string name="attendance_details">Attendance details</string>
+    <string name="no_attendance_records">No attendance records found.</string>
+    <string name="no_entries_match">No entries match this filter.</string>
+    <string name="no_staff_records">No staff records found.</string>
+    <string name="staff_details">Staff Details</string>
+    <!-- "staff" is the same in the singular and plural, so no plural form is needed. -->
+    <string name="staff_of_total" tools:ignore="PluralsCandidate">%1$d of %2$d staff</string>
+    <string name="attendance_rate" tools:ignore="PluralsCandidate">Attendance rate: %1$s%% of %2$d staff</string>
+    <string name="copy_hint">Long press to copy HRIS Id</string>
+    <string name="copied_hris">Copied HRIS Id: %1$s</string>
+    <string name="call_number">Call %1$s</string>
+    <string name="entry_in">In</string>
+    <string name="entry_out">Out</string>
+    <string name="entry_duration">Duration</string>
+    <string name="report_date">Report Date</string>
+    <string name="total_staff">Total Staff</string>
+    <string name="generated">Generated</string>
+
+    <string name="stat_present">Present</string>
+    <string name="stat_absent">Absent</string>
+    <string name="stat_leave">Leave</string>
+    <string name="stat_on_leave">On Leave</string>
+    <string name="stat_total">Total</string>
+    <string name="stat_weekend">Weekend</string>
+    <string name="stat_holiday">Holiday</string>
+
+    <string name="tile_on_time">On time</string>
+    <string name="tile_late">Late</string>
+    <string name="tile_days">Days</string>
+    <string name="tile_avg_checkin_am">Avg check-in (AM)</string>
+    <string name="tile_avg_checkin">Avg check-in</string>
+    <string name="tile_avg_hours">Avg hours / day</string>
+    <string name="tile_total_hours">Total hours</string>
+    <string name="tile_no_checkout">No check-out</string>
+    <string name="tile_face_verified">Face verified</string>
+
+    <string name="filter_all">All (%1$d)</string>
+    <string name="filter_present">Present (%1$d)</string>
+    <string name="filter_absent">Absent (%1$d)</string>
+    <string name="filter_leave">Leave (%1$d)</string>
+    <string name="filter_on_time">On Time (%1$d)</string>
+    <string name="filter_late">Late (%1$d)</string>
+    <string name="filter_others">Others</string>
+
+    <!-- In-app updates -->
+    <string name="update_available_title">Update Available</string>
+    <string name="update_size">Size: %1$s</string>
+    <string name="release_notes">Release notes</string>
+    <string name="no_release_notes">No release notes.</string>
+    <string name="update_now">Update Now</string>
+    <string name="later">Later</string>
+    <string name="skip_this_version">Skip this version</string>
+    <string name="downloading_update">Downloading Update</string>
+    <string name="up_to_date">You\'re on the latest version</string>
+    <string name="allow_install_then_retry">Allow installs from this app in the settings, then tap Update again.</string>
+    <string name="no_installer">No app on this device can install APKs.</string>
+    <string name="update_failed">The update failed. Please try again.</string>
 </resources>

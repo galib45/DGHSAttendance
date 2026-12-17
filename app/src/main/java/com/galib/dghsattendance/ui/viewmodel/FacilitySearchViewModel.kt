@@ -22,12 +22,10 @@ class FacilitySearchViewModel(private val repo: FacilityRepository) : ViewModel(
     private val _selectedDivision = MutableStateFlow<DivisionEntity?>(null)
     private val _selectedDistrict = MutableStateFlow<DistrictEntity?>(null)
     private val _selectedUpazila  = MutableStateFlow<UpazilaEntity?>(null)
-    private val _isLoading = MutableStateFlow<Boolean>(false)
 
     val selectedDivision = _selectedDivision.asStateFlow()
     val selectedDistrict = _selectedDistrict.asStateFlow()
     val selectedUpazila  = _selectedUpazila.asStateFlow()
-    val isLoading = _isLoading.asStateFlow()
 
     val divisions: StateFlow<List<DivisionEntity>> =
         repo.getDivisions()
@@ -78,9 +76,6 @@ class FacilitySearchViewModel(private val repo: FacilityRepository) : ViewModel(
     fun selectUpazila(upazila: UpazilaEntity?) {
         _selectedUpazila.value = upazila
     }
-
-    fun startLoading() { _isLoading.value = true }
-    fun finishLoading() { _isLoading.value = false }
 
     class Factory(private val repo: FacilityRepository) : ViewModelProvider.Factory {
         override fun <T : ViewModel> create(modelClass: Class<T>): T {

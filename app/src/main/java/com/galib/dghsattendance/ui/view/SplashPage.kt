@@ -9,9 +9,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import com.galib.dghsattendance.R
 
 @Composable
 fun SplashPage(backStack: NavBackStack<NavKey>) {
@@ -24,7 +26,7 @@ fun SplashPage(backStack: NavBackStack<NavKey>) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             CircularProgressIndicator()
-            Text("Verifying session")
+            Text(stringResource(R.string.verifying_session))
         }
     }
 }

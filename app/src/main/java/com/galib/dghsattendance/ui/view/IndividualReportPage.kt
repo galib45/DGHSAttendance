@@ -1,10 +1,8 @@
 package com.galib.dghsattendance.ui.view
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,44 +17,74 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import coil3.compose.AsyncImage
-import com.galib.dghsattendance.ui.theme.brandCardColors
 import com.galib.dghsattendance.R
 import com.galib.dghsattendance.data.IndividualInsights
 import com.galib.dghsattendance.data.IndividualReport
 import com.galib.dghsattendance.data.IndividualReportEntry
 import com.galib.dghsattendance.data.IndividualReportSummary
+import com.galib.dghsattendance.data.formatDecimal
 import com.galib.dghsattendance.data.insights
 import com.galib.dghsattendance.ui.theme.LocalStatusPalette
+import com.galib.dghsattendance.ui.theme.brandCardColors
 import com.galib.dghsattendance.ui.theme.colorFor
+import com.galib.dghsattendance.ui.viewmodel.IndividualReportViewModel
 
 @Composable
-fun IndividualReportPage(backStack: NavBackStack<NavKey>, report: IndividualReport) {
+fun IndividualReportPage(backStack: NavBackStack<NavKey>, route: RouteIndividualReport) {
+    val viewModel: IndividualReportViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { IndividualReportViewModel(route.hrisId, route.fromDate, route.toDate) }
+        }
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ReportScreen(state, backStack, onRetry = viewModel::load) { report ->
+        IndividualReportContent(report)
+    }
+}
+
+@Composable
+private fun IndividualReportContent(report: IndividualReport) {
     val insights = remember(report) { report.insights() }
+    var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
+    val filteredDetails = remember(report.details, statusFilter) {
+        report.details.filter { entry -> matchesStatusFilter(entry, statusFilter) }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -65,19 +93,83 @@ fun IndividualReportPage(backStack: NavBackStack<NavKey>, report: IndividualRepo
         report.summary?.let { summary ->
             item { SummaryCard(summary = summary) }
         }
-        if (report.details.isNotEmpty()) {
-            item { InsightsCard(insights = insights) }
+        if (report.details.isEmpty()) {
             item {
                 Text(
-                    text = "Attendance details",
+                    text = stringResource(R.string.no_attendance_records),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        } else {
+            item { InsightsCard(insights = insights) }
+            // The filter row stays even when a filter matches nothing, so the user can always switch back.
+            item {
+                Text(
+                    text = stringResource(R.string.attendance_details),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
                 )
+                StatusFilterRow(
+                    selected = statusFilter,
+                    counts = insights,
+                    onSelect = { statusFilter = it }
+                )
             }
-            items(report.details) { entry ->
-                AttendanceEntryCard(entry = entry)
+            if (filteredDetails.isEmpty()) {
+                item {
+                    Text(
+                        text = stringResource(R.string.no_entries_match),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            } else {
+                items(filteredDetails) { entry ->
+                    AttendanceEntryCard(entry = entry)
+                }
             }
+        }
+    }
+}
+
+private fun matchesStatusFilter(entry: IndividualReportEntry, filter: String?): Boolean = when (filter) {
+    null -> true
+    "Late" -> entry.status.equals("Late", ignoreCase = true)
+    "On Time" -> entry.status.equals("On Time", ignoreCase = true)
+    "Absent" -> entry.type.equals("Absent", ignoreCase = true)
+    "Others" -> !entry.status.equals("Late", ignoreCase = true) &&
+            !entry.status.equals("On Time", ignoreCase = true) &&
+            !entry.type.equals("Absent", ignoreCase = true)
+    else -> true
+}
+
+@Composable
+private fun StatusFilterRow(
+    selected: String?,
+    counts: IndividualInsights,
+    onSelect: (String?) -> Unit
+) {
+    val options = listOf(
+        null to stringResource(R.string.filter_all, counts.days),
+        "Absent" to stringResource(R.string.filter_absent, counts.absent),
+        "On Time" to stringResource(R.string.filter_on_time, counts.onTime),
+        "Late" to stringResource(R.string.filter_late, counts.late),
+        "Others" to stringResource(R.string.filter_others)
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        options.forEach { (value, label) ->
+            FilterChip(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                label = { Text(label) },
+            )
         }
     }
 }
@@ -101,7 +193,7 @@ private fun SummaryCard(summary: IndividualReportSummary) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AsyncImage(
                     model = summary.hrmImageUrl.ifBlank { summary.biometricImage },
-                    contentDescription = "Profile photo",
+                    contentDescription = stringResource(R.string.profile_photo),
                     modifier = Modifier
                         .size(72.dp)
                         .clip(CircleShape),
@@ -121,7 +213,7 @@ private fun SummaryCard(summary: IndividualReportSummary) {
                         color = onContainer
                     )
                     Text(
-                        "HRIS Id: ${summary.hrisId}",
+                        stringResource(R.string.hris_id_value, summary.hrisId),
                         style = MaterialTheme.typography.bodySmall,
                         color = onContainer.copy(alpha = 0.8f)
                     )
@@ -150,14 +242,14 @@ private fun SummaryCard(summary: IndividualReportSummary) {
 
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = "${"%.1f".format(summary.percentage)}%",
+                    text = "${formatDecimal(summary.percentage, 1)}%",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = onContainer
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "attendance",
+                    text = stringResource(R.string.attendance_word),
                     style = MaterialTheme.typography.bodyMedium,
                     color = onContainer,
                     modifier = Modifier.padding(bottom = 4.dp)
@@ -181,21 +273,21 @@ private fun SummaryCard(summary: IndividualReportSummary) {
             Spacer(Modifier.height(14.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatChip("Present", summary.present, palette.onTime, Modifier.weight(1f))
-                StatChip("Absent", summary.absent, palette.absent, Modifier.weight(1f))
-                StatChip("Leave", summary.leave, palette.leave, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_present), summary.present, palette.onTime, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_absent), summary.absent, palette.absent, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_leave), summary.leave, palette.leave, Modifier.weight(1f))
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                StatChip("Total", summary.totalDays, onContainer, Modifier.weight(1f))
-                StatChip("Weekend", summary.weekend, palette.holiday, Modifier.weight(1f))
-                StatChip("Holiday", summary.holiday, palette.holiday, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_total), summary.totalDays, onContainer, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_weekend), summary.weekend, palette.holiday, Modifier.weight(1f))
+                StatChip(stringResource(R.string.stat_holiday), summary.holiday, palette.holiday, Modifier.weight(1f))
             }
 
             if (summary.printedAt.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "Report generated ${summary.printedAt}",
+                    text = stringResource(R.string.report_generated, summary.printedAt),
                     style = MaterialTheme.typography.labelSmall,
                     color = onContainer.copy(alpha = 0.8f)
                 )
@@ -242,23 +334,23 @@ private fun InsightsCard(insights: IndividualInsights) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "Insights",
+                text = stringResource(R.string.insights),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightTile("On time", "${insights.onTime}", Modifier.weight(1f))
-                InsightTile("Late", "${insights.late}", Modifier.weight(1f))
-                InsightTile("Days", "${insights.days}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_on_time), "${insights.onTime}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_late), "${insights.late}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_days), "${insights.days}", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightTile("Avg check-in (AM)", insights.averageCheckIn ?: "—", Modifier.weight(1f))
-                InsightTile("Avg hours / day", insights.averageDailyHours ?: "—", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_avg_checkin_am), insights.averageCheckIn ?: "—", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_avg_hours), insights.averageDailyHours ?: "—", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightTile("Total hours", insights.totalHours ?: "—", Modifier.weight(1f))
-                InsightTile("No check-out", "${insights.missingCheckOut}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_total_hours), insights.totalHours ?: "—", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_no_checkout), "${insights.missingCheckOut}", Modifier.weight(1f))
             }
         }
     }
@@ -267,7 +359,6 @@ private fun InsightsCard(insights: IndividualInsights) {
 @Composable
 private fun AttendanceEntryCard(entry: IndividualReportEntry) {
     val status = if (entry.status.trim().isBlank()) entry.type else entry.status
-    val statusColor = LocalStatusPalette.current.colorFor(status)
     Card(
         colors = brandCardColors(),
         modifier = Modifier.fillMaxWidth(),
@@ -281,13 +372,6 @@ private fun AttendanceEntryCard(entry: IndividualReportEntry) {
             modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-//            Box(
-//                modifier = Modifier
-//                    .width(4.dp)
-//                    .height(52.dp)
-//                    .background(statusColor, CircleShape)
-//            )
-//            Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -300,7 +384,7 @@ private fun AttendanceEntryCard(entry: IndividualReportEntry) {
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    StatusBadge(status, statusColor)
+                    StatusBadge(status, LocalStatusPalette.current.colorFor(status))
                 }
                 Spacer(Modifier.height(2.dp))
                 Text(
@@ -312,9 +396,9 @@ private fun AttendanceEntryCard(entry: IndividualReportEntry) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TimeItem("In", entry.inTime)
-                    TimeItem("Out", entry.outTime)
-                    TimeItem("Duration", entry.duration)
+                    TimeItem(stringResource(R.string.entry_in), entry.inTime)
+                    TimeItem(stringResource(R.string.entry_out), entry.outTime)
+                    TimeItem(stringResource(R.string.entry_duration), entry.duration)
                 }
             }
         }

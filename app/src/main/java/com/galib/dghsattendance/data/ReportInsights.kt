@@ -3,6 +3,7 @@ package com.galib.dghsattendance.data
 /** Figures worked out from a staff member's rows in an individual report. */
 data class IndividualInsights(
     val days: Int,
+    val absent: Int,
     val onTime: Int,
     val late: Int,
     /** Days with a check-in but no check-out recorded. */
@@ -50,6 +51,7 @@ fun IndividualReport.insights(): IndividualInsights {
 
     return IndividualInsights(
         days = rows.size,
+        absent = rows.count { it.type.equals("Absent", ignoreCase = true) },
         onTime = rows.count { it.status.equals("On Time", ignoreCase = true) },
         late = rows.count { it.status.equals("Late", ignoreCase = true) },
         missingCheckOut = rows.count { it.inTime.isNotBlank() && it.outTime.isBlank() },

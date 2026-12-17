@@ -1,6 +1,7 @@
 package com.galib.dghsattendance.data
 
 import android.content.Context
+import androidx.core.content.edit
 
 /**
  * Remembers the HRM email between app launches and phone restarts.
@@ -18,9 +19,8 @@ object LoginPreferences {
             .orEmpty()
 
     fun saveEmail(context: Context, email: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_EMAIL, email.trim())
-            .apply()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit {
+            putString(KEY_EMAIL, email.trim())
+        }
     }
 }

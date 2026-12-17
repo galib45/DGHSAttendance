@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,12 +20,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -40,35 +44,50 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LinearProgressIndicator
-import com.galib.dghsattendance.ui.theme.brandFieldColors
-import com.galib.dghsattendance.ui.theme.brandCardColors
-import com.galib.dghsattendance.data.FacilityInsights
-import com.galib.dghsattendance.data.insights
-import com.galib.dghsattendance.ui.theme.LocalStatusPalette
-import com.galib.dghsattendance.ui.theme.colorFor
-import com.galib.dghsattendance.ui.theme.brandCardColors
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.galib.dghsattendance.R
+import com.galib.dghsattendance.data.FacilityInsights
 import com.galib.dghsattendance.data.FacilityReport
 import com.galib.dghsattendance.data.FacilityReportEntry
+import com.galib.dghsattendance.data.FacilityReportSummary
+import com.galib.dghsattendance.data.formatDecimal
+import com.galib.dghsattendance.data.insights
 import com.galib.dghsattendance.domain.SnackbarEvent
 import com.galib.dghsattendance.domain.SnackbarManager
+import com.galib.dghsattendance.ui.theme.LocalStatusPalette
+import com.galib.dghsattendance.ui.theme.brandCardColors
+import com.galib.dghsattendance.ui.theme.colorFor
+import com.galib.dghsattendance.ui.viewmodel.FacilityReportViewModel
 import kotlinx.coroutines.launch
 
 @Composable
-fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) {
+fun FacilityReportPage(backStack: NavBackStack<NavKey>, route: RouteFacilityReport) {
+    val viewModel: FacilityReportViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { FacilityReportViewModel(route.facilityCode) }
+        }
+    )
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    ReportScreen(state, backStack, onRetry = viewModel::load) { report ->
+        FacilityReportContent(report)
+    }
+}
+
+@Composable
+private fun FacilityReportContent(report: FacilityReport) {
     var nameQuery by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val insights = remember(report) { report.insights() }
@@ -95,7 +114,7 @@ fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) 
         // Details Header
         item {
             Text(
-                text = "Staff Details",
+                text = stringResource(R.string.staff_details),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(vertical = 4.dp)
@@ -104,12 +123,15 @@ fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) 
             OutlinedTextField(
                 value = nameQuery,
                 onValueChange = { nameQuery = it },
-                label = { Text("Search by name") },
+                label = { Text(stringResource(R.string.search_by_name)) },
                 leadingIcon = { Icon(painterResource(R.drawable.round_search_24), contentDescription = null) },
                 trailingIcon = {
                     if (nameQuery.isNotEmpty()) {
                         IconButton(onClick = { nameQuery = "" }) {
-                            Icon(painterResource(R.drawable.round_clear_24), contentDescription = "Clear")
+                            Icon(
+                                painterResource(R.drawable.round_clear_24),
+                                contentDescription = stringResource(R.string.clear)
+                            )
                         }
                     }
                 },
@@ -124,7 +146,7 @@ fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) 
             )
             if (nameQuery.isNotBlank() || statusFilter != null) {
                 Text(
-                    text = "${filteredDetails.size} of ${report.details.size} staff",
+                    text = stringResource(R.string.staff_of_total, filteredDetails.size, report.details.size),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp)
@@ -142,7 +164,7 @@ fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) 
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No staff records found.",
+                        text = stringResource(R.string.no_staff_records),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -157,7 +179,7 @@ fun FacilityReportPage(backStack: NavBackStack<NavKey>, report: FacilityReport) 
 }
 
 @Composable
-private fun SummaryCard(summary: com.galib.dghsattendance.data.FacilityReportSummary) {
+private fun SummaryCard(summary: FacilityReportSummary) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -180,7 +202,7 @@ private fun SummaryCard(summary: com.galib.dghsattendance.data.FacilityReportSum
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                text = "Code: ${summary.code}",
+                text = stringResource(R.string.facility_code, summary.code),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
             )
@@ -188,13 +210,13 @@ private fun SummaryCard(summary: com.galib.dghsattendance.data.FacilityReportSum
                 modifier = Modifier.padding(vertical = 4.dp),
                 color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.2f)
             )
-            SummaryRow(label = "Division", value = summary.division)
-            SummaryRow(label = "District", value = summary.district)
-            SummaryRow(label = "Upazila", value = summary.upazila)
-            SummaryRow(label = "Report Date", value = summary.reportDate)
-            SummaryRow(label = "Total Staff", value = summary.totalStaffs)
+            SummaryRow(label = stringResource(R.string.division), value = summary.division)
+            SummaryRow(label = stringResource(R.string.district), value = summary.district)
+            SummaryRow(label = stringResource(R.string.upazila), value = summary.upazila)
+            SummaryRow(label = stringResource(R.string.report_date), value = summary.reportDate)
+            SummaryRow(label = stringResource(R.string.total_staff), value = summary.totalStaffs)
             if (summary.printedAt.isNotBlank()) {
-                SummaryRow(label = "Generated", value = summary.printedAt)
+                SummaryRow(label = stringResource(R.string.generated), value = summary.printedAt)
             }
         }
     }
@@ -234,11 +256,11 @@ private fun StatusFilterRow(
     onSelect: (String?) -> Unit
 ) {
     val options = listOf(
-        null to "All (${counts.staff})",
-        "Present" to "Present (${counts.present})",
-        "Absent" to "Absent (${counts.absent})",
-        "Leave" to "Leave (${counts.leave})",
-        "Late" to "Late (${counts.late})"
+        null to stringResource(R.string.filter_all, counts.staff),
+        "Present" to stringResource(R.string.filter_present, counts.present),
+        "Absent" to stringResource(R.string.filter_absent, counts.absent),
+        "Leave" to stringResource(R.string.filter_leave, counts.leave),
+        "Late" to stringResource(R.string.filter_late, counts.late)
     )
     Row(
         modifier = Modifier
@@ -270,12 +292,16 @@ private fun FacilityInsightsCard(insights: FacilityInsights) {
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
-                text = "Insights",
+                text = stringResource(R.string.insights),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = "Attendance rate: ${"%.0f".format(insights.attendanceRate)}% of ${insights.staff} staff",
+                text = stringResource(
+                    R.string.attendance_rate,
+                    formatDecimal(insights.attendanceRate, 0),
+                    insights.staff
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface
             )
@@ -289,62 +315,39 @@ private fun FacilityInsightsCard(insights: FacilityInsights) {
                 trackColor = MaterialTheme.colorScheme.primaryContainer
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightTile("On time", "${insights.onTime}", Modifier.weight(1f))
-                InsightTile("Late", "${insights.late}", Modifier.weight(1f))
-                InsightTile("Face verified", "${insights.faceVerified}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_on_time), "${insights.onTime}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_late), "${insights.late}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_face_verified), "${insights.faceVerified}", Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                InsightTile("Avg check-in", insights.averageCheckIn ?: "—", Modifier.weight(1f))
-                InsightTile("No check-out", "${insights.missingCheckOut}", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_avg_checkin), insights.averageCheckIn ?: "—", Modifier.weight(1f))
+                InsightTile(stringResource(R.string.tile_no_checkout), "${insights.missingCheckOut}", Modifier.weight(1f))
             }
-//            if (insights.topDesignations.isNotEmpty()) {
-//                Text(
-//                    text = "Largest groups",
-//                    style = MaterialTheme.typography.labelLarge,
-//                    color = MaterialTheme.colorScheme.onSurface
-//                )
-//                insights.topDesignations.forEach { (name, count) ->
-//                    Row(
-//                        modifier = Modifier.fillMaxWidth(),
-//                        horizontalArrangement = Arrangement.SpaceBetween
-//                    ) {
-//                        Text(name, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface,
-//                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-//                        Text("$count", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-//                            color = MaterialTheme.colorScheme.onSurface)
-//                    }
-//                }
-//            }
-//            Text(
-//                text = "Counted from the staff rows. The site's own header shows different figures.",
-//                style = MaterialTheme.typography.labelSmall,
-//                color = MaterialTheme.colorScheme.onSurface
-//            )
         }
     }
 }
 
 @Composable
-private fun AttendanceStatsRow(summary: com.galib.dghsattendance.data.FacilityReportSummary) {
+private fun AttendanceStatsRow(summary: FacilityReportSummary) {
     val palette = LocalStatusPalette.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StatChip(
-            label = "Present",
+            label = stringResource(R.string.stat_present),
             value = summary.present,
             color = palette.onTime,
             modifier = Modifier.weight(1f)
         )
         StatChip(
-            label = "On Leave",
+            label = stringResource(R.string.stat_on_leave),
             value = summary.leave,
             color = palette.leave,
             modifier = Modifier.weight(1f)
         )
         StatChip(
-            label = "Absent",
+            label = stringResource(R.string.stat_absent),
             value = summary.absent,
             color = palette.absent,
             modifier = Modifier.weight(1f)
@@ -382,10 +385,9 @@ private fun StatChip(
     }
 }
 
-private fun copyToClipboard(context: Context, text: String, label: String = "Copied") {
+private fun copyToClipboard(context: Context, text: String, label: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText(label, text)
-    clipboard.setPrimaryClip(clip)
+    clipboard.setPrimaryClip(ClipData.newPlainText(label, text))
 }
 
 @Composable
@@ -394,16 +396,18 @@ private fun StaffEntryCard(entry: FacilityReportEntry) {
     val statusColor = LocalStatusPalette.current.colorFor(status)
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val copyHint = stringResource(R.string.copy_hint)
+    val copiedHint = stringResource(R.string.copied_hris, entry.hrisId)
 
     Card(
         colors = brandCardColors(),
         modifier = Modifier.fillMaxWidth().combinedClickable(
             onLongClick = {
                 copyToClipboard(context, entry.hrisId, entry.name)
-                scope.launch { SnackbarManager.sendEvent(SnackbarEvent("Copied HRIS Id: ${entry.hrisId}")) }
+                scope.launch { SnackbarManager.sendEvent(SnackbarEvent(copiedHint)) }
             },
             onClick = {
-                scope.launch { SnackbarManager.sendEvent(SnackbarEvent("Long press to copy HRIS Id")) }
+                scope.launch { SnackbarManager.sendEvent(SnackbarEvent(copyHint)) }
             }
         ),
         shape = RoundedCornerShape(10.dp),
@@ -450,7 +454,7 @@ private fun StaffEntryCard(entry: FacilityReportEntry) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                "HRIS Id: ${entry.hrisId}",
+                stringResource(R.string.hris_id_value, entry.hrisId),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -460,9 +464,9 @@ private fun StaffEntryCard(entry: FacilityReportEntry) {
             Spacer(Modifier.height(8.dp))
             // Duration is worked out from the punches (the site doesn't send one).
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                TimeItem("In", entry.inTime)
-                TimeItem("Out", entry.outTime)
-                TimeItem("Duration", entry.duration)
+                TimeItem(stringResource(R.string.entry_in), entry.inTime)
+                TimeItem(stringResource(R.string.entry_out), entry.outTime)
+                TimeItem(stringResource(R.string.entry_duration), entry.duration)
             }
         }
     }

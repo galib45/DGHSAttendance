@@ -36,3 +36,7 @@ Thumbs.db
 
 # Release artifacts: built locally, never committed
 /app/release/
+/*.apk
+/*.apk.sha256
+*.apk
+*.apk.sha256

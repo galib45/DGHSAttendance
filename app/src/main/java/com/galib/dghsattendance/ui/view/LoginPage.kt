@@ -24,16 +24,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.liveRegion
@@ -45,76 +42,31 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.galib.dghsattendance.R
-import com.galib.dghsattendance.data.ApiException
-import com.galib.dghsattendance.data.ApiResult
-import com.galib.dghsattendance.data.AttendanceApi
-import com.galib.dghsattendance.data.LoginPreferences
-import com.galib.dghsattendance.data.isLoginRedirect
-import androidx.compose.ui.platform.LocalContext
-import com.galib.dghsattendance.domain.SnackbarEvent
-import com.galib.dghsattendance.domain.SnackbarManager
 import com.galib.dghsattendance.ui.theme.AppTypography
-import com.galib.dghsattendance.ui.theme.brandFieldColors
-import kotlinx.coroutines.launch
-
-private const val REJECTED_MESSAGE = "Could not log in. Check your HRM email and password."
+import com.galib.dghsattendance.ui.viewmodel.LoginViewModel
 
 @Composable
 fun LoginPage(backStack: NavBackStack<NavKey>) {
-    val context = LocalContext.current
-    // Start with the email from the last successful sign-in, so the user only types the password.
-    var email by remember { mutableStateOf(LoginPreferences.savedEmail(context)) }
-    var password by remember { mutableStateOf("") }
-    var emailError by remember { mutableStateOf("") }
-    var passwordError by remember { mutableStateOf("") }
-    var loginError by remember { mutableStateOf<String?>(null) }
-    var passwordVisible by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val viewModel: LoginViewModel = viewModel()
+    val state by viewModel.state.collectAsStateWithLifecycle()
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
-
-    fun validate(): Boolean {
-        emailError = if (email.isBlank()) "Enter your HRM email" else ""
-        passwordError = if (password.isBlank()) "Enter your HRM password" else ""
-
-        return emailError.isEmpty() && passwordError.isEmpty()
-    }
+    val emailError = state.emailError
+    val passwordError = state.passwordError
 
     fun submit() {
         // Hide the keyboard on every submit, so the result and the button are visible.
         keyboard?.hide()
         focusManager.clearFocus()
-        loginError = null
-        if (isLoading || !validate()) return
-        isLoading = true
-        scope.launch {
-            val result = try {
-                AttendanceApi.login(email, password)
-            } finally {
-                isLoading = false
-            }
-            when {
-                // The server answers a failed login with the login page (200), a redirect to it,
-                // or a 4xx status. Those all mean the credentials were rejected.
-                result is ApiResult.Success || result.isLoginRedirect() ||
-                    (result is ApiResult.Error && result.exception is ApiException.HttpError) ->
-                    loginError = REJECTED_MESSAGE
-
-                result is ApiResult.Error ->
-                    loginError = result.exception.message ?: "Could not log in"
-
-                else -> {
-                    LoginPreferences.saveEmail(context, email)
-                    SnackbarManager.sendEvent(SnackbarEvent("Successfully logged in"))
-                    backStack.removeLastOrNull()
-                    backStack.add(RouteHome)
-                }
-            }
-        }
+        viewModel.submit(onSuccess = {
+            backStack.removeLastOrNull()
+            backStack.add(RouteHome)
+        })
     }
 
     // The form sits in the upper part of the screen and scrolls with the keyboard.
@@ -132,13 +84,13 @@ fun LoginPage(backStack: NavBackStack<NavKey>) {
             modifier = Modifier.fillMaxWidth()
         ) {
             Text(
-                "Biometric \nAttendance System",
+                stringResource(R.string.login_title),
                 style = AppTypography.headlineLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
             )
             Text(
-                "Sign in with your HRM account",
+                stringResource(R.string.login_subtitle),
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
                 color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -146,15 +98,11 @@ fun LoginPage(backStack: NavBackStack<NavKey>) {
             Spacer(modifier = Modifier.height(12.dp))
 
             OutlinedTextField(
-                value = email,
-                onValueChange = {
-                    email = it
-                    if (it.isNotBlank()) emailError = ""
-                    loginError = null
-                },
-                label = { Text("HRM Email") },
-                isError = emailError.isNotEmpty(),
-                supportingText = if (emailError.isNotEmpty()) {
+                value = state.email,
+                onValueChange = viewModel::onEmailChange,
+                label = { Text(stringResource(R.string.hrm_email)) },
+                isError = emailError != null,
+                supportingText = if (emailError != null) {
                     { Text(emailError) }
                 } else null,
                 singleLine = true,
@@ -167,33 +115,31 @@ fun LoginPage(backStack: NavBackStack<NavKey>) {
                 )
             )
             OutlinedTextField(
-                value = password,
-                onValueChange = {
-                    password = it
-                    if (it.isNotBlank()) passwordError = ""
-                    loginError = null
-                },
-                label = { Text("HRM Password") },
+                value = state.password,
+                onValueChange = viewModel::onPasswordChange,
+                label = { Text(stringResource(R.string.hrm_password)) },
                 trailingIcon = {
-                    val toggleLabel = if (passwordVisible) "Hide password" else "Show password"
-                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    val toggleLabel = stringResource(
+                        if (state.passwordVisible) R.string.hide_password else R.string.show_password
+                    )
+                    IconButton(onClick = viewModel::togglePasswordVisibility) {
                         Icon(
                             painterResource(
-                                if (passwordVisible) R.drawable.round_visibility_off_24 else R.drawable.round_visibility_24
+                                if (state.passwordVisible) R.drawable.round_visibility_off_24 else R.drawable.round_visibility_24
                             ),
                             contentDescription = toggleLabel
                         )
                     }
                 },
-                isError = passwordError.isNotEmpty(),
-                supportingText = if (passwordError.isNotEmpty()) {
+                isError = passwordError != null,
+                supportingText = if (passwordError != null) {
                     { Text(passwordError) }
                 } else null,
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics { contentType = ContentType.Password },
-                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                visualTransformation = if (state.passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Password,
                     imeAction = ImeAction.Done
@@ -203,7 +149,7 @@ fun LoginPage(backStack: NavBackStack<NavKey>) {
             )
 
             // Persistent message: stays on screen until the user changes something, and screen readers announce it.
-            loginError?.let { message ->
+            state.loginError?.let { message ->
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,12 +174,12 @@ fun LoginPage(backStack: NavBackStack<NavKey>) {
                     .height(56.dp),
                 shape = MaterialTheme.shapes.large,
                 // Stays enabled while loading so the colours don't fade; taps are ignored instead.
-                onClick = { if (!isLoading) submit() }
+                onClick = { if (!state.isLoading) submit() }
             ) {
-                if (isLoading) CircularProgressIndicator(
+                if (state.isLoading) CircularProgressIndicator(
                     modifier = Modifier.height(24.dp),
                     color = MaterialTheme.colorScheme.onPrimary
-                ) else Text("LOGIN", style = MaterialTheme.typography.titleMedium)
+                ) else Text(stringResource(R.string.login_button), style = MaterialTheme.typography.titleMedium)
             }
         }
     }
